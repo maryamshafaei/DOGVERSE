@@ -1,0 +1,59 @@
+name: Create DOGVERSE metadata PR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add only missing metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, os, subprocess
+          path = Path("index.html")
+          html = path.read_text(encoding="utf-8")
+          if "</head>" not in html.lower():
+              raise SystemExit("No closing head tag; refusing to edit.")
+          title = "DOGVERSE"
+          desc = "An evidence-based guide to dog body language, emotions, behavior, and human-dog communication."
+          canonical = "https://maryamshafaei.github.io/DOGVERSE/"
+          tags = [
+              ('name="description"', f'<meta name="description" content="{desc}">'),
+              ('rel="canonical"', f'<link rel="canonical" href="{canonical}">'),
+              ('property="og:title"', f'<meta property="og:title" content="{title}">'),
+              ('property="og:description"', f'<meta property="og:description" content="{desc}">'),
+              ('property="og:url"', f'<meta property="og:url" content="{canonical}">'),
+              ('property="og:type"', '<meta property="og:type" content="website">'),
+              ('name="twitter:card"', '<meta name="twitter:card" content="summary">'),
+              ('name="twitter:title"', f'<meta name="twitter:title" content="{title}">'),
+              ('name="twitter:description"', f'<meta name="twitter:description" content="{desc}">'),
+          ]
+          head_end = re.search(r'</head\s*>', html, re.I)
+          head = html[:head_end.start()]
+          missing = [tag for marker, tag in tags if marker not in head]
+          if missing:
+              html = html[:head_end.start()] + "\n" + "\n".join(missing) + "\n" + html[head_end.start():]
+              path.write_text(html, encoding="utf-8")
+          else:
+              print("All requested tags already exist; no change.")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="seo/dogverse-metadata-${RUN_ID}"
+          git checkout -b "$BRANCH"
+          git add index.html
+          if git diff --cached --quiet; then echo "No metadata changes required."; exit 0; fi
+          git commit -m "Add missing DOGVERSE SEO metadata"
+          git push origin "$BRANCH"
+          gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "Add missing DOGVERSE metadata" --body "Adds only missing title-sharing and search metadata tags. Existing page content and visuals are unchanged."
